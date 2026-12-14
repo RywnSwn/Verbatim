@@ -24,7 +24,9 @@ are merged into `main`. Many are not tested by Ryan yet (list below).
 5. App activation re-reads every recording.json.
    `docs/plan/faster-startup.md` ("Not done")
 6. Weekly bug hunt (scheduled task, Saturdays 9:38 Myanmar time), last
-   hunted commit cd185a5. `docs/plan/bug-hunts.md`
+   hunted commit abd1fad (2026-12-12). Hunt 2 found 7 bugs, none fixed;
+   worst: one model hiccup wipes speaker names after Stop.
+   `docs/plan/bug-hunts.md`
 
 Ideas and asks, not started:
 - Mini window still edits a line on one click (big window: click picks,

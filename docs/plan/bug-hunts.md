@@ -9,7 +9,7 @@ reviewer agents over the code changed since the last hunt, checks what they
 find, and lists real bugs here (it never fixes code itself). Ryan can turn
 it off or change it in the claude.ai scheduled tasks list. It costs a fair
 amount of usage each time it finds new code, nothing when there is none.
-Last commit hunted: cd185a5 (2026-11-21).
+Last commit hunted: abd1fad (2026-12-12).
 
 ### Hunt 1 (2026-11-21, commit cd185a5, the whole app)
 16 bugs, checked against the code by hand (nothing run, no Mac here).
@@ -116,3 +116,55 @@ Test list for Ryan (hunt 1 fixes):
    then ⌘Z: it says "Nothing to undo", not "Undid".
 7. Right-click a group > Change Icon…, pick another icon, close: the
    bottom bar offers Undo and it puts the old icon back.
+
+### Hunt 2 (2026-12-12, commit abd1fad, code changed since cd185a5)
+7 bugs, checked against the code by hand (nothing run, no Mac here).
+Worst first. None fixed yet.
+1. **Data loss (speaker names).** If the speech model hiccups even once
+   during a class, then 10 s after Stop the whole text is redone by
+   itself, and every speaker name Ryan gave during class ("Mr. Yurt"),
+   every speaker picked for one line, and the speaker numbers are wiped,
+   with no Undo (only edited lines are kept). `Transcriber.recordingFinal`
+   > `redo`: `needsRedo` now includes `missedAudio`, which
+   `LiveRunner.feedEngine` sets after one error. Same automatic redo also
+   opens hunt 1 bug 4 (mixed-up text) and bug 6 (two Parakeets) to
+   Parakeet-only classes when live text is behind at Stop. Fix idea: keep
+   `voiceNames` and line picks in `redo`, and don't redo while the live
+   run is still going (`isRunning(id)`).
+2. **Stuck (glitch).** A Voice Memo is waiting to be transcribed, Ryan
+   presses Stop, then deletes the recording within 10 s: the Voice Memo is
+   never transcribed (and audio shrinking skipped) until something else
+   kicks the queue, like a new recording or a relaunch.
+   `RecorderModel.forgetRecording` clears `stoppedNote`, so
+   `recordingFinal` never runs, and `Transcriber.forget` removes it from
+   `growing` without calling `runQueue()`.
+3. **Missing text (rare).** Record, Stop, Undo Stop, and live text is off
+   (model failed 3 times, or no engine), then Verbatim crashes or is force
+   quit: the part after Undo Stop never gets text by itself.
+   `LiveTranscriber.recordingStarted` sets `liveUnfinished` with `put` only
+   (memory), not `write`, and the file still says "finished" from the Stop.
+4. **Glitch, memory.** Press Record and the mic fails ("Couldn't start
+   recording"): the live run still starts, loads Parakeet and the speaker
+   model (about 700 MB) for a recording that was just deleted, and a few
+   seconds later a false "Couldn't save the text" message shows.
+   `RecorderModel.record` catch block; the queued `runTask` from
+   `LiveTranscriber.recordingStarted` > `LiveRunner.startSpeakers` >
+   `newVoiceSession` writes into the deleted folder.
+5. **Slow.** In a long transcript, every visible speaker name button
+   recounts the speaker lines over the whole transcript each time it
+   redraws (every new live line, hover, playing line).
+   `Views/TranscriptList.swift` `speakerItems` builds a new
+   `Speakers.labeler` and `labels.count` inside `SpeakerLabelButton`'s
+   menu, instead of using the list's `labels`.
+6. **Small memory.** When the Mac's own speech engine fails 3 times in a
+   row (or Stop comes during the 30 s wait), it is never shut down: its
+   analyzer and results task stay alive until the next time it starts.
+   `LiveRunner.feedEngine` only unloads Parakeet, then sets
+   `state.engine = nil`, so `run` skips `engine.end()`.
+7. **Glitch.** Mini window while recording with live text off and no
+   lines yet: the "No live text right now" message shows twice.
+   `Views/MiniWindow.swift` `MiniLines.body`: the new `.off` line needs
+   `!all.isEmpty`, since `waitingHint` already says it.
+Dropped as too unlikely: Put Back in the few milliseconds after a deleted
+recording's live run ends could lose its last words
+(`LiveTranscriber.finished` background save vs `RecentlyDeleted.restore`).
